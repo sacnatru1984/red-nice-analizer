@@ -595,7 +595,7 @@ function FsTarjeta({ rec, seleccionada, esRaiz, onSel, modoActividad }) {
   )
 }
 
-function GenealogiaPantallaCompleta({ tree, afiliados, periodos, onPlanAccion, pasaFiltro, filtroRangos, toggleFiltro, filtroActividad, toggleActividad, onRestaurar, raizInicial, onClose }) {
+function GenealogiaPantallaCompleta({ tree, afiliados, periodos, onPlanAccion, pasaFiltro, filtroRangos, toggleFiltro, filtroActividad, toggleActividad, onRestaurar, onRestaurarActividad, raizInicial, onClose }) {
   ;({ getRango, valorPuntoDe, buildTree, getInitials, useIsMobile, RankBadge, RANGO_IMG, RANGOS, TC_FALLBACK, Icons, S } = window)
   const principal = tree[0] || null
   const esMovil = useIsMobile()
@@ -629,7 +629,22 @@ function GenealogiaPantallaCompleta({ tree, afiliados, periodos, onPlanAccion, p
   const [ascendientes, setAscendientes] = useState([])
 
   const filtro = sinFiltro ? null : pasaFiltro
-  const hijosDe = n => (n.children || []).filter(c => !filtro || filtro(c))
+  // Filtro de rango: oculta a la persona y a su equipo (como antes).
+  // Filtro de actividad: oculta solo a la persona; su equipo que sí pasa el filtro
+  // sube a colgar de la persona visible de arriba, para no perder a nadie con puntos.
+  const pasaActividad = n => !filtroActividad || filtroActividad.has(((n.pp || 0) + (n.pg || 0)) > 0 ? 'activo' : 'inactivo')
+  const pasaRango = n => !filtroRangos || filtroRangos.has(bucketRangoGen(getRango(n.rango).id))
+  const hijosDe = n => {
+    const hs = n.children || []
+    if (!filtro) return hs
+    const out = []
+    for (const c of hs) {
+      if (!pasaRango(c)) continue
+      if (pasaActividad(c)) out.push(c)
+      else out.push(...hijosDe(c))
+    }
+    return out
+  }
   const raiz = (rootEin && nodoPorEin.get(rootEin)) || principal
   const raizEin = raiz ? raiz.ein : null
   const topeAscendente = ascendientes.length ? nodoPorEin.get(ascendientes[ascendientes.length - 1]) : raiz
@@ -643,7 +658,7 @@ function GenealogiaPantallaCompleta({ tree, afiliados, periodos, onPlanAccion, p
   const conteos = useMemo(() => {
     const m = new Map()
     const contar = n => {
-      const hs = (n.children || []).filter(c => !filtro || filtro(c))
+      const hs = hijosDe(n)
       let t = 0, act = 0
       for (const c of hs) {
         const r = contar(c)
@@ -656,7 +671,7 @@ function GenealogiaPantallaCompleta({ tree, afiliados, periodos, onPlanAccion, p
     tree.forEach(contar)
     return m
   }, [tree, sinFiltro, pasaFiltro])
-  const layout = useMemo(() => fsLayout(raiz, expandidos, limites, n => (n.children || []).filter(c => !filtro || filtro(c)), pag), [raiz, expandidos, limites, sinFiltro, pasaFiltro, pag])
+  const layout = useMemo(() => fsLayout(raiz, expandidos, limites, hijosDe, pag), [raiz, expandidos, limites, sinFiltro, pasaFiltro, pag])
 
   const vpRef = useRef(null)
   const vistaRef = useRef(vista)
@@ -1092,7 +1107,7 @@ function GenealogiaPantallaCompleta({ tree, afiliados, periodos, onPlanAccion, p
           <button onClick={() => zoomBoton(1.25)} aria-label="Acercar el árbol" title="Acercar el árbol" style={{...flot,fontSize:22,order:esMovil?1:3}}>+</button>
           <button onClick={ajustar} aria-label="Ajustar el árbol a la pantalla" title="Ajustar a la pantalla" style={{...flot,marginTop:esMovil?4:0,marginLeft:esMovil?0:8,order:4}}><span style={{width:18,height:18,display:'inline-flex'}}><FsIco.Ajustar/></span></button>
           <button onClick={() => localizar(selEin || (raiz && raiz.ein))} aria-label="Centrar" title="Centrar en la persona seleccionada" style={{...flot,order:5}}><span style={{width:19,height:19,display:'inline-flex'}}><Icons.Target/></span></button>
-          <button onClick={() => setModoActividad(x => !x)} aria-pressed={modoActividad}
+          <button onClick={() => { if (modoActividad && filtroActividad && filtroActividad.size < 2 && onRestaurarActividad) onRestaurarActividad(); setModoActividad(x => !x) }} aria-pressed={modoActividad}
             aria-label={modoActividad ? 'Quitar colores de actividad' : 'Pintar actividad: verde con puntos, gris sin puntos'}
             title={modoActividad ? 'Quitar colores de actividad' : 'Ver actividad: verde = con puntos, gris = sin puntos'}
             style={{...flot,order:6,marginTop:esMovil?4:0,marginLeft:esMovil?0:8,background:modoActividad?'#16A34A':flot.background,border:modoActividad?'1px solid #16A34A':flot.border,color:modoActividad?'#fff':'var(--win-title)'}}>
@@ -1104,12 +1119,29 @@ function GenealogiaPantallaCompleta({ tree, afiliados, periodos, onPlanAccion, p
         </div>
 
         {modoActividad && (() => {
-          const visibles = layout.nodos.filter(rc => rc.n)
-          const con = visibles.filter(rc => ((rc.n.pp || 0) + (rc.n.pg || 0)) > 0).length
+          // Conteo del equipo completo de la raíz actual (sin filtros), para que no cambie al ocultar.
+          let con = 0, sin = 0
+          const walk = n => { for (const c of (n.children || [])) { (((c.pp || 0) + (c.pg || 0)) > 0) ? con++ : sin++; walk(c) } }
+          if (raiz) walk(raiz)
+          const fa = filtroActividad || new Set(['activo', 'inactivo'])
+          const modo = fa.has('activo') && fa.has('inactivo') ? 'todos' : fa.has('activo') ? 'activo' : fa.has('inactivo') ? 'inactivo' : 'todos'
+          const poner = m => {
+            if (!toggleActividad) return
+            setSinFiltro(false)
+            const quiero = m === 'todos' ? ['activo', 'inactivo'] : [m]
+            ;['activo', 'inactivo'].forEach(id => { if (fa.has(id) !== quiero.includes(id)) toggleActividad(id) })
+          }
+          const op = (m, color, texto) => (
+            <button key={m} onClick={() => poner(m)} aria-pressed={modo === m}
+              style={{display:'inline-flex',alignItems:'center',gap:5,border:'none',borderRadius:18,padding:'6px 11px',cursor:'pointer',fontFamily:'inherit',fontSize:12,fontWeight:700,whiteSpace:'nowrap',background:modo === m ? (m === 'inactivo' ? '#6B7280' : m === 'activo' ? '#16A34A' : 'var(--win-accent)') : 'transparent',color:modo === m ? '#fff' : 'var(--win-title)'}}>
+              {color && <span style={{width:10,height:10,borderRadius:'50%',background:modo === m ? '#fff' : color}}/>}{texto}
+            </button>
+          )
           return (
-            <div data-nopan style={{position:'absolute',top:10,left:esMovil ? '50%' : `calc((100% - ${panelAbierto ? FS_PANEL : 0}px) / 2)`,transform:'translateX(-50%)',display:'inline-flex',alignItems:'center',gap:12,padding:'7px 14px',borderRadius:22,border:'1px solid var(--win-border2)',background:'var(--win-surface)',color:'var(--win-title)',fontSize:12,fontWeight:700,zIndex:4,whiteSpace:'nowrap',boxShadow:'0 6px 18px rgba(0,0,0,.25)'}}>
-              <span style={{display:'inline-flex',alignItems:'center',gap:5}}><span style={{width:10,height:10,borderRadius:'50%',background:'#16A34A'}}/>Con actividad: {con}</span>
-              <span style={{display:'inline-flex',alignItems:'center',gap:5}}><span style={{width:10,height:10,borderRadius:'50%',background:'#9CA3AF'}}/>Sin actividad: {visibles.length - con}</span>
+            <div data-nopan style={{position:'absolute',top:10,left:esMovil ? '50%' : `calc((100% - ${panelAbierto ? FS_PANEL : 0}px) / 2)`,transform:'translateX(-50%)',display:'inline-flex',alignItems:'center',gap:2,padding:3,borderRadius:22,border:'1px solid var(--win-border2)',background:'var(--win-surface)',zIndex:4,maxWidth:'calc(100% - 16px)',overflowX:'auto',scrollbarWidth:'none',boxShadow:'0 6px 18px rgba(0,0,0,.25)'}}>
+              {op('todos', null, `Todos (${con + sin})`)}
+              {op('activo', '#16A34A', `Con puntos (${con})`)}
+              {op('inactivo', '#9CA3AF', `Sin puntos (${sin})`)}
             </div>
           )
         })()}
@@ -1333,7 +1365,7 @@ function PanelGenealogia({ afiliados, rootEin, onChangeRoot, tc, periodos, onPla
       )}
       {pantallaCompleta && (
         <GenealogiaPantallaCompleta tree={tree} afiliados={afiliados} periodos={periodos} onPlanAccion={onPlanAccion}
-          pasaFiltro={pasaFiltro} filtroRangos={filtroRangos} toggleFiltro={toggleFiltro} filtroActividad={filtroActividad} toggleActividad={toggleActividad} onRestaurar={restaurarFiltros} raizInicial={raiz} onClose={onSalir || (() => setPantallaCompleta(false))}/>
+          pasaFiltro={pasaFiltro} filtroRangos={filtroRangos} toggleFiltro={toggleFiltro} filtroActividad={filtroActividad} toggleActividad={toggleActividad} onRestaurar={restaurarFiltros} onRestaurarActividad={() => setFiltroActividad(new Set(['activo', 'inactivo']))} raizInicial={raiz} onClose={onSalir || (() => setPantallaCompleta(false))}/>
       )}
       {!pantallaCompleta && (<>
       <div style={{...S.card,marginBottom:14}}>
