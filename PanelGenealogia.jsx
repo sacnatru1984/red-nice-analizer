@@ -571,14 +571,17 @@ function fsConector(px, py, cx, cy) {
   return `M${px} ${py} V${mid - r} Q${px} ${mid} ${px + s * r} ${mid} H${cx - s * r} Q${cx} ${mid} ${cx} ${mid + r} V${cy}`
 }
 
-function FsTarjeta({ rec, seleccionada, esRaiz, onSel }) {
+function FsTarjeta({ rec, seleccionada, esRaiz, onSel, modoActividad }) {
   const n = rec.n
   const r = getRango(n.rango)
   const activo = ((n.pp || 0) + (n.pg || 0)) > 0
+  // Modo actividad: verde = con puntos este periodo, gris = sin puntos.
+  const fondo = !modoActividad ? 'var(--win-surface)' : activo ? 'rgba(22,163,74,.20)' : 'rgba(156,163,175,.22)'
+  const borde = seleccionada ? '2px solid var(--win-accent)' : modoActividad ? (activo ? '2.5px solid #16A34A' : '1.5px solid #9CA3AF') : esRaiz ? '1.5px solid var(--win-accent)' : '1px solid var(--win-border)'
   return (
     <div role="button" tabIndex={0} title={n.nombre}
       onClick={() => onSel(n)} onKeyDown={e => { if (e.key === 'Enter') onSel(n) }}
-      style={{position:'absolute',left:rec.x,top:rec.y,width:FS_CW,height:FS_CH,boxSizing:'border-box',padding:'12px 8px 18px',borderRadius:18,background:'var(--win-surface)',border:seleccionada?'2px solid var(--win-accent)':esRaiz?'1.5px solid var(--win-accent)':'1px solid var(--win-border)',boxShadow:seleccionada?'0 0 0 4px rgba(59,130,246,.28), 0 0 26px rgba(59,130,246,.45)':'0 8px 20px -12px rgba(0,0,0,.55)',display:'flex',flexDirection:'column',alignItems:'center',gap:6,textAlign:'center',userSelect:'none',WebkitUserSelect:'none',cursor:'pointer'}}>
+      style={{position:'absolute',left:rec.x,top:rec.y,width:FS_CW,height:FS_CH,boxSizing:'border-box',padding:'12px 8px 18px',borderRadius:18,background:fondo,border:borde,boxShadow:seleccionada?'0 0 0 4px rgba(59,130,246,.28), 0 0 26px rgba(59,130,246,.45)':(modoActividad && activo)?'0 0 16px rgba(22,163,74,.45)':'0 8px 20px -12px rgba(0,0,0,.55)',filter:(modoActividad && !activo)?'grayscale(1)':'none',opacity:(modoActividad && !activo)?0.65:1,transition:'background .2s, opacity .2s, filter .2s',display:'flex',flexDirection:'column',alignItems:'center',gap:6,textAlign:'center',userSelect:'none',WebkitUserSelect:'none',cursor:'pointer'}}>
       <div style={{position:'relative',width:FS_MED,height:FS_MED,borderRadius:'50%',background:r.bg,border:`2px solid ${r.color}`,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0,boxSizing:'border-box',boxShadow:`0 0 14px ${r.color}55`}}>
         {RANGO_IMG[r.id]
           ? <img src={RANGO_IMG[r.id]} alt={r.label} draggable={false} style={{width:FS_MED-8,height:FS_MED-8,objectFit:'contain'}}/>
@@ -617,6 +620,7 @@ function GenealogiaPantallaCompleta({ tree, afiliados, periodos, onPlanAccion, p
   const [pendiente, setPendiente] = useState(null)
   const [cab, setCab] = useState(true)
   const [pista, setPista] = useState(true)
+  const [modoActividad, setModoActividad] = useState(false)
   const [q, setQ] = useState('')
   const [drop, setDrop] = useState(false)
   const [sinFiltro, setSinFiltro] = useState(false)
@@ -998,7 +1002,7 @@ function GenealogiaPantallaCompleta({ tree, afiliados, periodos, onPlanAccion, p
                   <div style={{fontSize:12}}>Ver más de esta rama</div>
                 </div>
               ) : (
-                <FsTarjeta key={rec.n.ein} rec={rec} seleccionada={rec.n.ein === selEin} esRaiz={rec.n.ein === raiz.ein} onSel={seleccionar}/>
+                <FsTarjeta key={rec.n.ein} rec={rec} seleccionada={rec.n.ein === selEin} esRaiz={rec.n.ein === raiz.ein} onSel={seleccionar} modoActividad={modoActividad}/>
               ))}
               {layout.toggles.map(t => (
                 <button key={'t' + t.ein} onClick={e => { e.stopPropagation(); toggleRama(t.ein) }}
@@ -1027,7 +1031,7 @@ function GenealogiaPantallaCompleta({ tree, afiliados, periodos, onPlanAccion, p
                       const n = nodoPorEin.get(ein)
                       if (!n) return null
                       const y = nivelY(i + 1)
-                      return <FsTarjeta key={'asc-tj-' + ein} rec={{ n, x: cxAsc - FS_CW / 2, y, cx: cxAsc }} seleccionada={n.ein === selEin} esRaiz={false} onSel={seleccionar}/>
+                      return <FsTarjeta key={'asc-tj-' + ein} rec={{ n, x: cxAsc - FS_CW / 2, y, cx: cxAsc }} seleccionada={n.ein === selEin} esRaiz={false} onSel={seleccionar} modoActividad={modoActividad}/>
                     })}
                     {siguienteAscendente && (
                       <button onClick={e => { e.stopPropagation(); subirNivel() }}
@@ -1088,7 +1092,27 @@ function GenealogiaPantallaCompleta({ tree, afiliados, periodos, onPlanAccion, p
           <button onClick={() => zoomBoton(1.25)} aria-label="Acercar el árbol" title="Acercar el árbol" style={{...flot,fontSize:22,order:esMovil?1:3}}>+</button>
           <button onClick={ajustar} aria-label="Ajustar el árbol a la pantalla" title="Ajustar a la pantalla" style={{...flot,marginTop:esMovil?4:0,marginLeft:esMovil?0:8,order:4}}><span style={{width:18,height:18,display:'inline-flex'}}><FsIco.Ajustar/></span></button>
           <button onClick={() => localizar(selEin || (raiz && raiz.ein))} aria-label="Centrar" title="Centrar en la persona seleccionada" style={{...flot,order:5}}><span style={{width:19,height:19,display:'inline-flex'}}><Icons.Target/></span></button>
+          <button onClick={() => setModoActividad(x => !x)} aria-pressed={modoActividad}
+            aria-label={modoActividad ? 'Quitar colores de actividad' : 'Pintar actividad: verde con puntos, gris sin puntos'}
+            title={modoActividad ? 'Quitar colores de actividad' : 'Ver actividad: verde = con puntos, gris = sin puntos'}
+            style={{...flot,order:6,marginTop:esMovil?4:0,marginLeft:esMovil?0:8,background:modoActividad?'#16A34A':flot.background,border:modoActividad?'1px solid #16A34A':flot.border,color:modoActividad?'#fff':'var(--win-title)'}}>
+            <span style={{display:'inline-flex',alignItems:'center',gap:2}}>
+              <span style={{width:10,height:10,borderRadius:'50%',background:modoActividad?'#fff':'#16A34A'}}/>
+              <span style={{width:10,height:10,borderRadius:'50%',background:modoActividad?'rgba(255,255,255,.45)':'#9CA3AF'}}/>
+            </span>
+          </button>
         </div>
+
+        {modoActividad && (() => {
+          const visibles = layout.nodos.filter(rc => rc.n)
+          const con = visibles.filter(rc => ((rc.n.pp || 0) + (rc.n.pg || 0)) > 0).length
+          return (
+            <div data-nopan style={{position:'absolute',top:10,left:esMovil ? '50%' : `calc((100% - ${panelAbierto ? FS_PANEL : 0}px) / 2)`,transform:'translateX(-50%)',display:'inline-flex',alignItems:'center',gap:12,padding:'7px 14px',borderRadius:22,border:'1px solid var(--win-border2)',background:'var(--win-surface)',color:'var(--win-title)',fontSize:12,fontWeight:700,zIndex:4,whiteSpace:'nowrap',boxShadow:'0 6px 18px rgba(0,0,0,.25)'}}>
+              <span style={{display:'inline-flex',alignItems:'center',gap:5}}><span style={{width:10,height:10,borderRadius:'50%',background:'#16A34A'}}/>Con actividad: {con}</span>
+              <span style={{display:'inline-flex',alignItems:'center',gap:5}}><span style={{width:10,height:10,borderRadius:'50%',background:'#9CA3AF'}}/>Sin actividad: {visibles.length - con}</span>
+            </div>
+          )
+        })()}
 
         {pista && (
           <div style={{position:'absolute',left:esMovil ? '50%' : `calc((100% - ${panelAbierto ? FS_PANEL : 0}px) / 2)`,transform:'translateX(-50%)',bottom:esMovil ? abajo + 14 : 18,display:'inline-flex',alignItems:'center',gap:8,padding:'8px 16px',borderRadius:24,border:'1px solid var(--win-border2)',background:'var(--win-surface)',color:'var(--win-title)',fontSize:13,pointerEvents:'none',whiteSpace:'nowrap',boxShadow:'0 6px 18px rgba(0,0,0,.3)'}}>
