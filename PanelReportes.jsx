@@ -120,6 +120,183 @@ function EvolucionBars({ datos }) {
   )
 }
 
+// ───────── VERSIÓN SENCILLA DE REPORTES ─────────
+function ReporteSencillo({ ordenados, periodoActual, periodoAnterior, statsActual, statsAnterior, comp, tc, onAgregar, onVerCompleto }) {
+  const [abierto, setAbierto] = useState(null)
+  const [masNumeros, setMasNumeros] = useState(false)
+  if (!periodoActual || !statsActual) return null
+  const mes = periodoActual.labelLargo || periodoActual.label
+  const st = statsActual, ant = statsAnterior
+  const pct = st.pctActividad
+  const semaforo = pct >= 35 ? {c:'var(--win-green)', e:'🟢', t:'¡Buen ritmo! Mucha gente de tu red se está moviendo.'}
+    : pct >= 20 ? {c:'#F59E0B', e:'🟡', t:'Ritmo regular. Si logras que más gente se mueva, tu red crece más rápido.'}
+    : {c:'var(--win-red)', e:'🔴', t:'Poca gente se está moviendo. Hoy es buen día para escribirles.'}
+  const cambio = (n, unidad) => {
+    if (n === null || n === undefined) return null
+    if (n === 0) return <span style={{color:'var(--win-muted)'}}>Igual que el mes pasado</span>
+    const sube = n > 0
+    return <span style={{color:sube?'var(--win-green)':'var(--win-red)',fontWeight:700}}>{sube?'▲ ':'▼ '}{Math.abs(n).toLocaleString()} {sube?'más':'menos'}{unidad?' '+unidad:''} que el mes pasado</span>
+  }
+  const dAfil = ant ? st.total - ant.total : null
+  const dOro = ant ? st.orosPlus - ant.orosPlus : null
+  const dVol = ant ? st.volumen - ant.volumen : null
+
+  const grandes = [
+    {e:'👥', t:'Personas en tu red', v:st.total, sub:cambio(dAfil), c:'var(--win-accent)'},
+    {e:'⚡', t:'Se movieron este mes', v:st.activos, sub:<span>de {st.total} personas ({pct}%)</span>, c:semaforo.c, barra:pct},
+    {e:'🏆', t:'Líderes (Oro o más)', v:st.orosPlus, sub:cambio(dOro), c:'var(--win-gold)'},
+    {e:'⭐', t:'Puntos de tu red', v:st.volumen.toLocaleString(), sub:cambio(dVol, 'puntos'), c:'#7C3AED'},
+  ]
+
+  const grupos = comp ? [
+    {id:'nuevos', e:'🆕', t:'Personas nuevas', d:'Entraron a tu red este mes', lista:comp.nuevos, c:'var(--win-green)', msg:'Dales la bienvenida', sub:a=>`${getRango(a.rango).label} · ${(a.pp||0).toLocaleString()} puntos`, get:a=>a},
+    {id:'asc', e:'⬆️', t:'Subieron de rango', d:'¡Felicítalos!', lista:comp.ascensos, c:'#C47F17', msg:'Felicítalos', sub:x=>`${x.de.label} → ${x.a2.label}`, get:x=>x.a},
+    {id:'react', e:'⚡', t:'Volvieron a moverse', d:'No compraron el mes pasado y este mes sí', lista:comp.reactivados, c:'var(--win-accent)', msg:'Dales las gracias', sub:a=>`${(a.pp||0).toLocaleString()} puntos propios`, get:a=>a},
+    {id:'desact', e:'⚠️', t:'Dejaron de moverse', d:'Compraron el mes pasado y este mes no', lista:comp.desactivados, c:'var(--win-red)', msg:'Pregúntales cómo van', sub:a=>`${getRango(a.rango).label}`, get:a=>a},
+  ] : []
+
+  const pasos = []
+  if (comp && comp.desactivados.length > 0) pasos.push({e:'💬', t:`Escríbele a las ${comp.desactivados.length} personas que dejaron de moverse. Un mensaje a tiempo las puede reactivar.`, id:'desact'})
+  if (comp && comp.nuevos.length > 0) pasos.push({e:'🤝', t:`Dale la bienvenida y acompaña a tus ${comp.nuevos.length} personas nuevas. Los primeros días son clave.`, id:'nuevos'})
+  if (comp && comp.ascensos.length > 0) pasos.push({e:'🎉', t:`Felicita a las ${comp.ascensos.length} personas que subieron de rango. Reconocer motiva a seguir.`, id:'asc'})
+  if (pasos.length === 0) pasos.push({e:'📲', t:'Escríbele hoy a 3 personas de tu red para saber cómo van.', id:null})
+
+  const waLink = (tel, texto) => `https://wa.me/52${String(tel).replace(/\D/g,'')}?text=${encodeURIComponent(texto)}`
+  const maxAct = Math.max(...ordenados.map(p => computePeriodStats(p.afiliados).activos), 1)
+  const tcVal = tc || TC_FALLBACK
+  const totalMXN = periodoActual.afiliados.reduce((s, a) => s + (a.pp||0) * valorPuntoDe(getRango(a.rango).id), 0)
+
+  return (
+    <div>
+      <div style={{...S.card, padding:'20px 22px', marginBottom:14, borderLeft:`6px solid ${semaforo.c}`}}>
+        <div style={{fontSize:12,fontWeight:700,color:'var(--win-muted)',letterSpacing:'.06em',marginBottom:6}}>{mes.toUpperCase()}</div>
+        <div style={{fontSize:20,fontWeight:800,color:'var(--win-title)',lineHeight:1.3,marginBottom:8}}>
+          Tu red tiene {st.total} personas y {st.activos} se movieron este mes.
+        </div>
+        <div style={{fontSize:15,color:'var(--win-text)',lineHeight:1.5}}>{semaforo.e} {semaforo.t}</div>
+      </div>
+
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:12,marginBottom:14}}>
+        {grandes.map(g => (
+          <div key={g.t} style={{...S.card, padding:'16px 18px'}}>
+            <div style={{fontSize:13,fontWeight:700,color:'var(--win-muted)',marginBottom:6}}>{g.e} {g.t}</div>
+            <div style={{fontSize:34,fontWeight:800,color:g.c,lineHeight:1,fontVariantNumeric:'tabular-nums'}}>{g.v}</div>
+            {g.barra !== undefined && (
+              <div style={{background:'var(--win-border)',borderRadius:6,height:9,overflow:'hidden',marginTop:10}}>
+                <div style={{height:'100%',width:`${Math.min(g.barra,100)}%`,background:g.c,borderRadius:6}}/>
+              </div>
+            )}
+            <div style={{fontSize:13,color:'var(--win-muted)',marginTop:8,lineHeight:1.4}}>{g.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{...S.card, padding:'16px 18px', marginBottom:14, background:'linear-gradient(120deg,var(--win-surface) 60%,var(--win-accent-l))'}}>
+        <div style={{fontSize:15,fontWeight:800,color:'var(--win-title)',marginBottom:10}}>✅ Qué hacer hoy</div>
+        {pasos.slice(0,3).map((p,i) => (
+          <div key={i} onClick={p.id?()=>setAbierto(p.id):undefined} style={{display:'flex',gap:10,alignItems:'flex-start',padding:'8px 0',borderTop:i?'1px solid var(--win-border)':'none',cursor:p.id?'pointer':'default'}}>
+            <span style={{fontSize:20,flexShrink:0}}>{p.e}</span>
+            <span style={{fontSize:14,color:'var(--win-text)',lineHeight:1.5}}>{i+1}. {p.t}{p.id && <span style={{color:'var(--win-accent)',fontWeight:700}}> Ver quiénes ↓</span>}</span>
+          </div>
+        ))}
+      </div>
+
+      {comp ? (
+        <div style={{...S.card, marginBottom:14}}>
+          <div style={{...S.cardHeader, padding:'14px 18px'}}>
+            <span style={{fontSize:15,fontWeight:800,color:'var(--win-title)'}}>📅 Qué pasó este mes</span>
+            <span style={{marginLeft:'auto',fontSize:12,color:'var(--win-muted)'}}>{periodoAnterior.label} → {periodoActual.label}</span>
+          </div>
+          {grupos.map((g,gi) => {
+            const open = abierto === g.id
+            return (
+              <div key={g.id} style={{borderBottom:gi<grupos.length-1?'1px solid var(--win-border)':'none'}}>
+                <div onClick={()=>g.lista.length&&setAbierto(open?null:g.id)} style={{display:'flex',alignItems:'center',gap:12,padding:'14px 18px',cursor:g.lista.length?'pointer':'default'}}>
+                  <span style={{fontSize:26,flexShrink:0}}>{g.e}</span>
+                  <div style={{flex:1,minWidth:0}}>
+                    <div style={{fontSize:15,fontWeight:700,color:'var(--win-title)'}}>{g.t}</div>
+                    <div style={{fontSize:12,color:'var(--win-muted)'}}>{g.d}</div>
+                  </div>
+                  <div style={{fontSize:28,fontWeight:800,color:g.c,fontVariantNumeric:'tabular-nums'}}>{g.lista.length}</div>
+                  {g.lista.length>0 && <span style={{fontSize:13,color:'var(--win-accent)',fontWeight:700,flexShrink:0}}>{open?'Ocultar ▲':'Ver ▼'}</span>}
+                </div>
+                {open && (
+                  <div style={{padding:'0 18px 14px'}}>
+                    {g.lista.slice(0,30).map((item,i) => {
+                      const a = g.get(item)
+                      return (
+                        <div key={a.ein||i} style={{display:'flex',alignItems:'center',gap:10,padding:'9px 0',borderTop:'1px solid var(--win-border)'}}>
+                          <div style={{flex:1,minWidth:0}}>
+                            <div style={{fontSize:14,fontWeight:600,color:'var(--win-text)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{a.nombre}</div>
+                            <div style={{fontSize:12,color:'var(--win-muted)'}}>{g.sub(item)}</div>
+                          </div>
+                          {a.telefono && <a href={waLink(a.telefono, `Hola ${(a.nombre||'').split(' ')[0]}, `)} target='_blank' rel='noopener noreferrer' style={{display:'inline-flex',alignItems:'center',gap:5,padding:'8px 12px',borderRadius:9,background:'#25D36620',color:'#128C7E',fontSize:13,fontWeight:700,textDecoration:'none',border:'1px solid #25D36650',flexShrink:0}}>📲 {g.msg}</a>}
+                        </div>
+                      )
+                    })}
+                    {g.lista.length > 30 && <div style={{fontSize:12,color:'var(--win-muted)',paddingTop:8}}>… y {g.lista.length-30} más (míralos en el reporte completo)</div>}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <div style={{...S.card, padding:'18px', marginBottom:14, textAlign:'center'}}>
+          <div style={{fontSize:15,fontWeight:700,color:'var(--win-title)',marginBottom:6}}>📅 ¿Quieres ver qué cambió?</div>
+          <div style={{fontSize:13,color:'var(--win-muted)',marginBottom:12,lineHeight:1.5}}>Agrega también el mes anterior y te mostramos quién es nuevo, quién subió de rango y quién dejó de moverse.</div>
+          <button onClick={onAgregar} style={{padding:'10px 18px',borderRadius:10,border:'none',background:'var(--win-accent)',color:'#fff',fontSize:14,fontWeight:700,cursor:'pointer',fontFamily:'inherit'}}>+ Agregar otro mes</button>
+        </div>
+      )}
+
+      {ordenados.length >= 2 && (
+        <div style={{...S.card, padding:'16px 18px', marginBottom:14}}>
+          <div style={{fontSize:15,fontWeight:800,color:'var(--win-title)',marginBottom:2}}>📈 Personas que se movieron, mes con mes</div>
+          <div style={{fontSize:12,color:'var(--win-muted)',marginBottom:14}}>Entre más alta la barra, mejor.</div>
+          <div style={{display:'flex',alignItems:'flex-end',gap:8,height:150}}>
+            {ordenados.map(p => {
+              const n = computePeriodStats(p.afiliados).activos
+              const actual = p === periodoActual
+              return (
+                <div key={p.id} style={{flex:1,minWidth:0,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'flex-end',height:'100%'}}>
+                  <div style={{fontSize:13,fontWeight:800,color:actual?'var(--win-accent)':'var(--win-text)',marginBottom:3}}>{n}</div>
+                  <div style={{width:'100%',maxWidth:44,height:`${Math.max(n/maxAct*100,3)*0.78}%`,background:actual?'var(--win-accent)':'var(--win-border2)',borderRadius:'6px 6px 0 0'}}/>
+                  <div style={{fontSize:11,color:'var(--win-muted)',marginTop:5,whiteSpace:'nowrap'}}>{p.label.slice(0,3)}</div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      <div style={{...S.card, marginBottom:14}}>
+        <div onClick={()=>setMasNumeros(!masNumeros)} style={{padding:'14px 18px',cursor:'pointer',display:'flex',alignItems:'center',gap:8}}>
+          <span style={{fontSize:14,fontWeight:700,color:'var(--win-title)'}}>🔢 Más números</span>
+          <span style={{marginLeft:'auto',fontSize:13,color:'var(--win-accent)',fontWeight:700}}>{masNumeros?'Ocultar ▲':'Ver ▼'}</span>
+        </div>
+        {masNumeros && (
+          <div style={{padding:'0 18px 16px',display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:14}}>
+            {[
+              {t:'Tus directos (Gen. 1)', v:st.frontales1, d:'Personas que tú invitaste'},
+              {t:'Puntos personales (PP)', v:st.totalPP.toLocaleString(), d:'Lo que compra cada quien para sí'},
+              {t:'Puntos de grupo (PG)', v:st.totalPG.toLocaleString(), d:'Lo que compra su equipo'},
+              {t:'Valor de tu equipo', v:`$${Math.round(totalMXN).toLocaleString('es-MX')}`, d:`≈ USD $${Math.round(totalMXN/tcVal).toLocaleString('en-US')}`},
+            ].map(x => (
+              <div key={x.t}>
+                <div style={{fontSize:12,color:'var(--win-muted)',marginBottom:3}}>{x.t}</div>
+                <div style={{fontSize:20,fontWeight:800,color:'var(--win-title)',fontVariantNumeric:'tabular-nums'}}>{x.v}</div>
+                <div style={{fontSize:11,color:'var(--win-muted)',marginTop:2}}>{x.d}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <button onClick={onVerCompleto} style={{width:'100%',padding:'12px',borderRadius:10,border:'1px solid var(--win-border2)',background:'var(--win-surface)',color:'var(--win-accent)',fontSize:14,fontWeight:700,cursor:'pointer',fontFamily:'inherit'}}>📊 Ver el reporte completo (más detalle)</button>
+    </div>
+  )
+}
+
 function PanelReportes({ periodos, onAgregarPeriodo, onEliminarPeriodo, tc }) {
   ;({ getRango, esOroPlus, valorPuntoDe, computeFrontalesOro, buildTree, getInitials, RankBadge, RANGO_IMG, TC_FALLBACK, Icons, S, parseWorkbookFile, MESES_ES, MESES_CORTO } = window)
   const GenealogiaNodo = useExternal('GenealogiaNodo')
@@ -134,6 +311,8 @@ function PanelReportes({ periodos, onAgregarPeriodo, onEliminarPeriodo, tc }) {
   const [resumeEin, setResumeEin] = useState(null)
   const [resumeTipIdx, setResumeTipIdx] = useState(null)
   const [rangoFiltros, setRangoFiltros] = useState(null)
+  const [modo, setModoRaw] = useState(() => { try { return localStorage.getItem('rn_reportes_modo') || 'sencillo' } catch(e) { return 'sencillo' } })
+  const setModo = (m) => { setModoRaw(m); try { localStorage.setItem('rn_reportes_modo', m) } catch(e) {} }
 
   const ordenados = [...periodos].sort((a,b) => a.año*12+a.mes - (b.año*12+b.mes))
   const periodoActual = ordenados[ordenados.length-1]
@@ -294,6 +473,15 @@ function PanelReportes({ periodos, onAgregarPeriodo, onEliminarPeriodo, tc }) {
         </div>
       </div>
 
+      {/* Selector: versión sencilla / completa */}
+      <div style={{display:'flex',gap:4,marginBottom:14,background:'var(--win-surface)',borderRadius:12,padding:4,border:'1px solid var(--win-border)'}}>
+        {[{id:'sencillo',l:'⭐ Versión sencilla'},{id:'completo',l:'📊 Reporte completo'}].map(m => (
+          <button key={m.id} onClick={()=>setModo(m.id)} style={{flex:1,padding:'10px 8px',borderRadius:9,border:'none',background:modo===m.id?'var(--win-accent)':'none',color:modo===m.id?'#fff':'var(--win-text)',fontSize:14,fontWeight:700,cursor:'pointer',fontFamily:'inherit'}}>{m.l}</button>
+        ))}
+      </div>
+      {modo==='sencillo' ? (
+        <ReporteSencillo ordenados={ordenados} periodoActual={periodoActual} periodoAnterior={periodoAnterior} statsActual={statsActual} statsAnterior={statsAnterior} comp={comp} tc={tc} onAgregar={()=>fileRef.current.click()} onVerCompleto={()=>setModo('completo')}/>
+      ) : (<>
       {/* Sub-tabs */}
       <div style={{display:'flex',gap:2,marginBottom:14,background:'var(--win-surface)',borderRadius:10,padding:4,border:'1px solid var(--win-border)',overflowX:'auto',scrollbarWidth:'none'}}>
         {VISTAS.map(v => (
@@ -1330,6 +1518,7 @@ function PanelReportes({ periodos, onAgregarPeriodo, onEliminarPeriodo, tc }) {
               </div>
             )
       })()}
+      </>)}
     </div>
   )
 }
