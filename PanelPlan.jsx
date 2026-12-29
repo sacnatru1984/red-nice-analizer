@@ -1,6 +1,134 @@
 const { useState, useRef, useCallback, useEffect, useMemo } = React
 let getRango, getSiguienteRangoObjetivo, getSiguienteRangoVenta, getPotencialEquipo, getProgresoPct, getPlanAccion, getInitials, useIsMobile, RankBadge, RANGO_IMG, Icons, exportAffiliateReport, esOroPlus, calcularLineasOro, frontalesQueCuentan, getPlanSemana, waUrl, rutaOro
 
+// ───────── PLAN SENCILLO: bloques cortos, una acción a la vez ─────────
+function PlanSencillo({ ps, sel, esUnoMismo, nombreCorto, onVerCompleto }) {
+  const semana = () => { const d = new Date(); const j = new Date(d.getFullYear(), 0, 1); return d.getFullYear() + '-' + Math.ceil(((d - j) / 86400000 + j.getDay() + 1) / 7) }
+  const clave = 'rn_plan_hecho_' + semana() + '_' + sel.ein
+  const [hechos, setHechos] = useState(() => { try { return JSON.parse(localStorage.getItem(clave) || '[]') } catch (e) { return [] } })
+  const [grupoAbierto, setGrupoAbierto] = useState(null)
+  const guardar = (arr) => { setHechos(arr); try { localStorage.setItem(clave, JSON.stringify(arr)) } catch (e) {} }
+  const acciones = ps.acciones.map((ac, i) => ({ ...ac, k: (ac.tipo || 'a') + ':' + (ac.ein || i) }))
+  const pendientes = acciones.filter(a => !hechos.includes(a.k))
+  const hechas = acciones.length - pendientes.length
+  const actual = pendientes[0]
+  const corta = (t) => { const m = String(t || '').match(/^[^.!?]*[.!?]/); return m ? m[0] : String(t || '') }
+  const card = { background: 'var(--win-surface)', border: '1px solid var(--win-border)', borderRadius: 16, boxShadow: '0 4px 18px rgba(15,35,65,.06)', marginBottom: 12, overflow: 'hidden' }
+  const tituloBloque = { fontSize: 13, fontWeight: 800, color: 'var(--win-muted)', letterSpacing: '.05em', marginBottom: 10 }
+  const btnWA = (tel, msg, txt, grande) => {
+    const u = waUrl(tel, msg)
+    if (!u) return <span style={{ fontSize: 12, color: 'var(--win-muted)' }}>Sin teléfono registrado</span>
+    return <a href={u} target='_blank' rel='noopener noreferrer' style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: grande ? '14px 20px' : '8px 12px', borderRadius: 12, background: '#25D366', color: '#fff', fontSize: grande ? 16 : 13, fontWeight: 800, textDecoration: 'none', flexShrink: 0 }}>📲 {txt}</a>
+  }
+  const pctMeta = ps.meta ? ps.meta.pct : 0
+  const colorMeta = pctMeta >= 100 ? 'var(--win-green)' : 'var(--win-accent)'
+  const G = [
+    { id: 'rojo', e: '🔴', t: 'Escríbeles hoy', d: 'Nuevos o sin movimiento', grupos: ['nuevo', 'oro-inactivo', 'sin-mov'], c: '#DC2626', msg: 'Escribirle' },
+    { id: 'amarillo', e: '🟡', t: 'Van avanzando', d: 'Ayúdales a llegar', grupos: ['cerca'], c: '#C47F17', msg: 'Animarle' },
+    { id: 'verde', e: '🟢', t: 'Van muy bien', d: 'Felicítalos', grupos: ['ok'], c: '#16A34A', msg: 'Felicitarle' },
+  ].map(g => ({ ...g, lista: ps.filas.filter(f => g.grupos.includes(f.grupo)) }))
+
+  return (
+    <div>
+      <div style={{ ...card, padding: '18px 20px' }}>
+        <div style={tituloBloque}>🎯 {esUnoMismo ? 'TU META' : 'SU META'}</div>
+        {ps.meta ? (
+          <>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, marginBottom: 8 }}>
+              <span style={{ fontSize: 24, fontWeight: 800, color: 'var(--win-title)' }}>{ps.meta.label}</span>
+              <span style={{ fontSize: 28, fontWeight: 800, color: colorMeta, fontVariantNumeric: 'tabular-nums' }}>{ps.meta.pct}%</span>
+            </div>
+            <div style={{ height: 14, background: 'var(--win-surface2)', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--win-border)', marginBottom: 10 }}>
+              <div style={{ width: Math.min(100, ps.meta.pct) + '%', height: '100%', background: colorMeta, borderRadius: 8, transition: '.6s ease' }}/>
+            </div>
+            <div style={{ fontSize: 15, color: 'var(--win-text)', lineHeight: 1.5 }}>{corta(ps.meta.frase)}</div>
+          </>
+        ) : (
+          <div style={{ fontSize: 16, color: 'var(--win-text)', lineHeight: 1.5 }}>🏆 {esUnoMismo ? 'Ya tienes' : nombreCorto + ' ya tiene'} el rango más alto. Ahora toca sostenerlo y ayudar a otros a crecer.</div>
+        )}
+      </div>
+
+      <div style={{ ...card, padding: '18px 20px', borderLeft: '6px solid ' + (actual ? '#2563EB' : '#16A34A') }}>
+        <div style={tituloBloque}>✅ HAZ ESTO HOY</div>
+        {acciones.length === 0 ? (
+          <div style={{ fontSize: 15, color: 'var(--win-text)', lineHeight: 1.5 }}>No hay pendientes urgentes. Escríbele a 3 personas de tu equipo para saber cómo van.</div>
+        ) : actual ? (
+          <>
+            <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--win-title)', lineHeight: 1.3, marginBottom: 6 }}>{actual.titulo}</div>
+            <div style={{ fontSize: 14, color: 'var(--win-muted)', lineHeight: 1.5, marginBottom: 14 }}>{corta(actual.porque)}</div>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              {actual.tel ? btnWA(actual.tel, actual.msg, 'Escribirle por WhatsApp', true) : null}
+              <button onClick={() => guardar([...hechos, actual.k])} style={{ padding: '14px 18px', borderRadius: 12, border: '2px solid var(--win-green)', background: 'var(--win-surface)', color: 'var(--win-green)', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>✓ Ya lo hice</button>
+            </div>
+          </>
+        ) : (
+          <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--win-green)', lineHeight: 1.4 }}>🎉 ¡Listo! Terminaste tus acciones de esta semana. Sigue así.</div>
+        )}
+        {pendientes.length > 1 && (
+          <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--win-border)' }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--win-muted)', marginBottom: 6 }}>DESPUÉS</div>
+            {pendientes.slice(1).map(ac => (
+              <div key={ac.k} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0' }}>
+                <div style={{ flex: 1, fontSize: 14, color: 'var(--win-text)', lineHeight: 1.4 }}>{ac.titulo}</div>
+                {ac.tel ? btnWA(ac.tel, ac.msg, 'Escribir') : null}
+                <button onClick={() => guardar([...hechos, ac.k])} title='Marcar como hecho' style={{ width: 34, height: 34, borderRadius: 9, border: '1px solid var(--win-border2)', background: 'var(--win-surface)', color: 'var(--win-green)', fontSize: 16, fontWeight: 800, cursor: 'pointer', flexShrink: 0 }}>✓</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {ps.filas.length > 0 && (
+        <div style={{ ...card, padding: '18px 20px' }}>
+          <div style={tituloBloque}>👥 {esUnoMismo ? 'TU GENTE' : 'SU GENTE'} ({ps.filas.length} directos)</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
+            {G.map(g => (
+              <button key={g.id} onClick={() => g.lista.length && setGrupoAbierto(grupoAbierto === g.id ? null : g.id)} style={{ textAlign: 'center', padding: '14px 6px', borderRadius: 14, border: '2px solid ' + (grupoAbierto === g.id ? g.c : 'var(--win-border)'), background: grupoAbierto === g.id ? g.c + '12' : 'var(--win-surface2)', cursor: g.lista.length ? 'pointer' : 'default', fontFamily: 'inherit' }}>
+                <div style={{ fontSize: 22 }}>{g.e}</div>
+                <div style={{ fontSize: 28, fontWeight: 800, color: g.c, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{g.lista.length}</div>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--win-title)', marginTop: 3 }}>{g.t}</div>
+                <div style={{ fontSize: 11, color: 'var(--win-muted)', marginTop: 2 }}>{g.d}</div>
+              </button>
+            ))}
+          </div>
+          {grupoAbierto && (() => {
+            const g = G.find(x => x.id === grupoAbierto)
+            return (
+              <div style={{ marginTop: 12 }}>
+                {g.lista.slice(0, 8).map(f => (
+                  <div key={f.a.ein} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 0', borderTop: '1px solid var(--win-border)' }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--win-title)' }}>{String(f.a.nombre || '').toLowerCase().split(' ').slice(0, 2).map(w => w ? w[0].toUpperCase() + w.slice(1) : w).join(' ')}</div>
+                      <div style={{ fontSize: 12, color: 'var(--win-muted)', lineHeight: 1.4 }}>{f.paso}</div>
+                    </div>
+                    {btnWA(f.a.telefono, f.msg, g.msg)}
+                  </div>
+                ))}
+                {g.lista.length > 8 && <div style={{ fontSize: 12, color: 'var(--win-muted)', paddingTop: 8 }}>… y {g.lista.length - 8} más (están en el plan completo)</div>}
+              </div>
+            )
+          })()}
+        </div>
+      )}
+
+      {acciones.length > 0 && (
+        <div style={{ ...card, padding: '16px 20px' }}>
+          <div style={tituloBloque}>📈 TU AVANCE DE ESTA SEMANA</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {acciones.map(ac => (
+              <div key={ac.k} style={{ flex: 1, height: 12, borderRadius: 6, background: hechos.includes(ac.k) ? 'var(--win-green)' : 'var(--win-border)' }}/>
+            ))}
+            <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--win-title)', marginLeft: 6, whiteSpace: 'nowrap' }}>{hechas} de {acciones.length}</span>
+          </div>
+          {hechas > 0 && <button onClick={() => guardar([])} style={{ marginTop: 10, background: 'none', border: 'none', color: 'var(--win-muted)', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit', padding: 0, textDecoration: 'underline' }}>Empezar de nuevo</button>}
+        </div>
+      )}
+
+      <button onClick={onVerCompleto} style={{ width: '100%', padding: '12px', marginBottom: 12, borderRadius: 10, border: '1px solid var(--win-border2)', background: 'var(--win-surface)', color: 'var(--win-accent)', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>📊 Ver el plan completo (más detalle)</button>
+    </div>
+  )
+}
+
 function PanelPlan({ afiliados, tc, umbralUSD, preselectEin, periodos }) {
   ;({ getRango, getSiguienteRangoObjetivo, getSiguienteRangoVenta, getPotencialEquipo, getProgresoPct, getPlanAccion, getInitials, useIsMobile, RankBadge, RANGO_IMG, Icons, exportAffiliateReport, esOroPlus, calcularLineasOro, frontalesQueCuentan, getPlanSemana, waUrl, rutaOro } = window)
   // Respaldo: si el runtime aún no expone la función de App.jsx, se usa la misma regla aquí.
@@ -19,6 +147,8 @@ function PanelPlan({ afiliados, tc, umbralUSD, preselectEin, periodos }) {
   const [simExpandida, setSimExpandida] = useState(null)
   const [verGente, setVerGente] = useState(false)
   const [verDetalle, setVerDetalle] = useState(false)
+  const [modoPlan, setModoPlanRaw] = useState(() => { try { return localStorage.getItem('rn_plan_modo') || 'sencillo' } catch (e) { return 'sencillo' } })
+  const setModoPlan = (m) => { setModoPlanRaw(m); try { localStorage.setItem('rn_plan_modo', m) } catch (e) {} }
   const res = q.length > 1 ? afiliados.filter(a => a.nombre.toLowerCase().includes(q.toLowerCase()) || a.ein.includes(q)).slice(0, 8) : []
   const elegir = (a) => { setSel(a); setQ(a.nombre); setDrop(false); setVerTodosInactivos(false); setLineaExpandida(null); setNivelExpandido(null); setVerGente(false) }
   const limpiar = () => { setSel(null); setQ(''); setDrop(false) }
@@ -194,7 +324,13 @@ function PanelPlan({ afiliados, tc, umbralUSD, preselectEin, periodos }) {
             )}
 
             {/* ── Plan de la semana: 1 meta + 3 acciones concretas + siguiente paso de tu gente ── */}
-            {ps && (() => {
+            {ps && modoPlan === 'sencillo' && (
+              <PlanSencillo key={sel.ein} ps={ps} sel={sel} esUnoMismo={esUnoMismo} nombreCorto={nombreBonitoCorto(sel)} onVerCompleto={() => setModoPlan('completo')}/>
+            )}
+            {ps && modoPlan !== 'sencillo' && (
+              <button onClick={() => setModoPlan('sencillo')} style={{ width: '100%', padding: '11px', marginBottom: 12, borderRadius: 10, border: '1px solid var(--win-border2)', background: 'var(--win-surface)', color: 'var(--win-accent)', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>⭐ Volver al plan sencillo</button>
+            )}
+            {ps && modoPlan !== 'sencillo' && (() => {
               const card = { background: 'var(--win-surface)', border: '1px solid var(--win-border)', borderRadius: 10, boxShadow: '0 1px 3px rgba(0,0,0,.08)', marginBottom: 12, overflow: 'hidden' }
               const head = { padding: '12px 16px', borderBottom: '1px solid var(--win-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }
               const titulo = { fontSize: 14, fontWeight: 700, color: 'var(--win-title)' }
