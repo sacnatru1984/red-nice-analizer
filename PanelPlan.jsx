@@ -14,7 +14,142 @@ function comportamientoDe(f) {
   return 'arrancando'
 }
 
-function PlanSencillo({ ps, sel, esUnoMismo, nombreCorto }) {
+// ───────── LÍNEAS FUERTES: cada frontal Oro como una línea, con su estructura ─────────
+function LineasFuertes({ sel, afiliados, tc, umbralUSD, esUnoMismo, nombreCorto, card, tituloBloque, btnWA }) {
+  const [abierta, setAbierta] = useState(null)
+  const [verTodas, setVerTodas] = useState(false)
+  const U = umbralUSD || 200
+  const datos = useMemo(() => {
+    if (!sel || !esOroPlus(sel)) return null
+    return calcularLineasOro(sel, afiliados, tc, U)
+  }, [sel, afiliados, tc, U])
+  if (!datos || datos.total === 0) return null
+  const bonito = (a) => String(a.nombre || '').toLowerCase().replace(/\s+/g, ' ').trim().split(' ').slice(0, 2).map(w => w ? w[0].toUpperCase() + w.slice(1) : w).join(' ')
+  const primer = (a) => bonito(a).split(' ')[0]
+  const porEin = {}; afiliados.forEach(a => { porEin[a.ein] = a })
+  const fmt = (n) => Math.round(n).toLocaleString('es-MX')
+  const lineas = datos.lineas
+  const visibles = verTodas ? lineas : lineas.slice(0, 4)
+
+  const ritmo = (f) => {
+    const pp = f.pp || 0, pg = f.pg || 0
+    if (pp > 0 && pg > 0) return { e: '🔥', t: 'Compra y su equipo se mueve' }
+    if (pp === 0 && pg > 0) return { e: '🤝', t: 'Su equipo se mueve, pero no compra' }
+    if (pp > 0) return { e: '🛒', t: 'Compra, pero sin equipo moviéndose' }
+    return { e: '😴', t: 'Sin movimiento este mes' }
+  }
+
+  return (
+    <div style={{ ...card, padding: '18px 20px' }}>
+      <div style={tituloBloque}>🚀 {esUnoMismo ? 'TUS LÍNEAS FUERTES' : 'LÍNEAS FUERTES DE ' + nombreCorto.toUpperCase()}</div>
+      <div style={{ fontSize: 14, color: 'var(--win-text)', lineHeight: 1.5, marginBottom: 12 }}>
+        Cada líder Oro directo es una línea. Cuando una línea genera <b>${U} USD</b>, cuenta como frontal para el rango. <b>{datos.calificando} de {datos.total}</b> ya cuentan.
+      </div>
+      {visibles.map(l => {
+        const f = l.frontal
+        const pct = Math.min(100, Math.round(l.usd / U * 100))
+        const falta = Math.max(0, U - l.usd)
+        const col = l.cumple200 ? '#16A34A' : pct >= 60 ? '#C47F17' : '#DC2626'
+        const r = ritmo(f)
+        const rg = getRango(f.rango)
+        // Pieza clave: quien más aporta a la línea
+        let clave = null
+        for (const n of l.niveles) for (const p of n.detalle) { if (p.valorMXN > 0 && (!clave || p.valorMXN > clave.valorMXN)) clave = p }
+        // Puntos extra en Nivel 1 para cerrar la brecha (proporcional a lo que ya rinde)
+        const n1 = l.niveles[0]
+        const usd1 = l.totalMXN > 0 && n1 ? l.usd * n1.mxn / l.totalMXN : 0
+        let extraPts = (!l.cumple200 && n1 && n1.puntos > 0 && usd1 > 0) ? Math.ceil(falta / (usd1 / n1.puntos)) : null
+        // Si la cifra es desproporcionada frente a lo que ya mueve, mejor no mostrarla (no sería realista)
+        if (extraPts && extraPts > n1.puntos * 2.5) extraPts = null
+        // Su propio camino al siguiente rango
+        const sigF = getSiguienteRangoObjetivo(f)
+        let camino = null
+        if (sigF) {
+          if (sigF.tipo === 'equipo') {
+            const sub = calcularLineasOro(f, afiliados, tc, U)
+            const mejor = sub.lineas[0]
+            camino = { label: sigF.label, txt: `${sub.calificando} de ${sigF.frontalesOro} línea${sigF.frontalesOro > 1 ? 's' : ''} con $${U} USD`, mejor: mejor ? `${bonito(mejor.frontal)}: USD ${Math.round(mejor.usd)} de ${U}` : null, cumple: mejor && mejor.cumple200 }
+          } else {
+            camino = { label: sigF.label, txt: `${getProgresoPct(f, sigF)}% de avance`, mejor: null }
+          }
+        }
+        const open = abierta === f.ein
+        return (
+          <div key={f.ein} style={{ border: '1px solid var(--win-border)', borderRadius: 14, padding: '14px 16px', marginBottom: 10, background: 'var(--win-surface2)' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--win-title)' }}>{bonito(f)} <span style={{ fontSize: 12, fontWeight: 700, color: rg.color }}>· {rg.label}</span></div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: col }}>{l.cumple200 ? '✅ Ya cuenta' : 'Faltan USD ' + Math.ceil(falta)}</div>
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--win-muted)', margin: '3px 0 8px' }}>{r.e} {r.t} · {fmt(f.pp || 0)} pts propios · {fmt(f.pg || 0)} de su equipo</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+              <div style={{ flex: 1, height: 12, background: 'var(--win-border)', borderRadius: 7, overflow: 'hidden' }}>
+                <div style={{ width: pct + '%', height: '100%', background: col, borderRadius: 7 }}/>
+              </div>
+              <span style={{ fontSize: 13, fontWeight: 800, color: col, whiteSpace: 'nowrap' }}>USD {Math.round(l.usd)} de {U}</span>
+            </div>
+
+            {!l.cumple200 && clave && (
+              <div style={{ fontSize: 13.5, color: 'var(--win-text)', lineHeight: 1.5, marginBottom: 6 }}>
+                🔑 <b>Pieza clave:</b> {bonito(clave)} ({getRango(clave.rango).label}, {fmt(clave.pp)} pts).{extraPts ? <> Con unos <b>{fmt(extraPts)} puntos más</b> de la gente cercana a {primer(f)}, la línea llega a ${U}.</> : null}
+              </div>
+            )}
+            {!l.cumple200 && !clave && <div style={{ fontSize: 13.5, color: 'var(--win-text)', lineHeight: 1.5, marginBottom: 6 }}>🌱 Aún no genera descuentos por red. Primero que su gente haga pedidos; empieza por ayudarle a activar a sus directos.</div>}
+            {!l.cumple200 && clave && !extraPts && <div style={{ fontSize: 13.5, color: 'var(--win-muted)', lineHeight: 1.5, marginBottom: 6 }}>Esta línea todavía está lejos de ${U}. Enfócate primero en las líneas más cercanas.</div>}
+            {l.cumple200 && <div style={{ fontSize: 13.5, color: 'var(--win-text)', lineHeight: 1.5, marginBottom: 6 }}>Mantén su ritmo: felicítale y pregunta qué necesita para sostenerlo.</div>}
+
+            {camino && (
+              <div style={{ fontSize: 13, color: 'var(--win-text)', background: 'var(--win-surface)', border: '1px solid var(--win-border)', borderRadius: 10, padding: '8px 10px', marginBottom: 8, lineHeight: 1.45 }}>
+                📈 <b>Su camino a {camino.label}:</b> {camino.txt}.{camino.mejor ? <> Su mejor línea → {camino.mejor}.</> : null}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {f.telefono ? btnWA(f.telefono, `Hola ${primer(f)}, estoy revisando tu línea y quiero ayudarte a crecerla. ¿Platicamos 10 minutos esta semana?`, 'Escribirle') : null}
+              <button onClick={() => setAbierta(open ? null : f.ein)} style={{ padding: '8px 12px', borderRadius: 12, border: '1px solid var(--win-border2)', background: 'var(--win-surface)', color: 'var(--win-accent)', fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>{open ? '▲ Ocultar estructura' : '🌳 Ver su estructura'}</button>
+            </div>
+
+            {open && (
+              <div style={{ marginTop: 12 }}>
+                <div style={{ fontSize: 12, color: 'var(--win-muted)', marginBottom: 6 }}>Así se forma la línea: cada nivel es un Oro y su grupo, y paga un porcentaje distinto.</div>
+                {l.niveles.map(n => {
+                  const usdN = l.totalMXN > 0 ? l.usd * n.mxn / l.totalMXN : 0
+                  return (
+                    <div key={n.nivel} style={{ borderTop: '1px solid var(--win-border)', padding: '9px 0' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--win-title)' }}>Nivel {n.nivel} <span style={{ fontWeight: 600, color: 'var(--win-muted)' }}>· paga {Math.round(n.pct * 100)}%</span></span>
+                        <span style={{ fontSize: 13, fontWeight: 800, color: usdN > 0 ? 'var(--win-green)' : 'var(--win-muted)' }}>USD {usdN.toFixed(0)}</span>
+                      </div>
+                      <div style={{ fontSize: 12.5, color: 'var(--win-muted)', margin: '2px 0 4px' }}>
+                        {n.oros} Oro{n.oros === 1 ? '' : 's'} abren este nivel · {n.personas} {n.personas === 1 ? 'persona compra' : 'personas compran'} · {fmt(n.puntos)} puntos
+                      </div>
+                      {n.detalle.slice(0, 4).map(p => {
+                        const per = porEin[p.ein]
+                        return (
+                          <div key={p.ein} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', fontSize: 13 }}>
+                            <span style={{ flex: 1, minWidth: 0, color: 'var(--win-text)' }}>{p.abre ? '⭐ ' : '• '}{bonito(p)} <span style={{ color: 'var(--win-muted)' }}>· {getRango(p.rango).label} · {fmt(p.pp)} pts</span></span>
+                            {per && per.telefono && waUrl(per.telefono) ? <a href={waUrl(per.telefono, `Hola ${primer(p)}, ¿cómo vas este mes? Quiero ayudarte.`)} target='_blank' rel='noopener noreferrer' style={{ textDecoration: 'none', fontSize: 15 }}>📲</a> : null}
+                          </div>
+                        )
+                      })}
+                      {n.detalle.length > 4 && <div style={{ fontSize: 12, color: 'var(--win-muted)' }}>… y {n.detalle.length - 4} más</div>}
+                      {n.detalle.length === 0 && <div style={{ fontSize: 12, color: 'var(--win-muted)' }}>Nadie de este nivel tiene puntos este mes.</div>}
+                    </div>
+                  )
+                })}
+                <div style={{ fontSize: 11.5, color: 'var(--win-muted)', marginTop: 4 }}>⭐ = Oro que abre el nivel. 📲 = escribirle por WhatsApp.</div>
+              </div>
+            )}
+          </div>
+        )
+      })}
+      {lineas.length > 4 && (
+        <button onClick={() => setVerTodas(v => !v)} style={{ width: '100%', padding: '10px', borderRadius: 10, border: '1px solid var(--win-border2)', background: 'var(--win-surface)', color: 'var(--win-accent)', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{verTodas ? 'Ver menos' : `Ver las ${lineas.length - 4} líneas restantes`}</button>
+      )}
+    </div>
+  )
+}
+
+function PlanSencillo({ ps, sel, esUnoMismo, nombreCorto, afiliados, tc, umbralUSD }) {
   const semana = () => { const d = new Date(); const j = new Date(d.getFullYear(), 0, 1); return d.getFullYear() + '-' + Math.ceil(((d - j) / 86400000 + j.getDay() + 1) / 7) }
   const clave = 'rn_plan_hecho_' + semana() + '_' + sel.ein
   const [hechos, setHechos] = useState(() => { try { return JSON.parse(localStorage.getItem(clave) || '[]') } catch (e) { return [] } })
@@ -133,6 +268,8 @@ function PlanSencillo({ ps, sel, esUnoMismo, nombreCorto }) {
           </div>
         )}
       </div>
+
+      <LineasFuertes sel={sel} afiliados={afiliados} tc={tc} umbralUSD={umbralUSD} esUnoMismo={esUnoMismo} nombreCorto={nombreCorto} card={card} tituloBloque={tituloBloque} btnWA={btnWA}/>
 
       {/* 4. Tu gente por comportamiento */}
       {gruposVisibles.length > 0 && (
@@ -379,7 +516,7 @@ function PanelPlan({ afiliados, tc, umbralUSD, preselectEin, periodos }) {
             )}
 
             {/* ── Plan de la semana: 1 meta + 3 acciones concretas + siguiente paso de tu gente ── */}
-            {ps && <PlanSencillo key={sel.ein} ps={ps} sel={sel} esUnoMismo={esUnoMismo} nombreCorto={nombreBonitoCorto(sel)}/>}
+            {ps && <PlanSencillo key={sel.ein} ps={ps} sel={sel} esUnoMismo={esUnoMismo} nombreCorto={nombreBonitoCorto(sel)} afiliados={afiliados} tc={tc} umbralUSD={umbralUSD}/>}
           </div>
           )
         })()}
