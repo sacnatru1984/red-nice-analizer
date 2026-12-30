@@ -49,7 +49,7 @@ function LineasFuertes({ sel, afiliados, tc, umbralUSD, esUnoMismo, nombreCorto,
         const f = l.frontal
         const pct = Math.min(100, Math.round(l.usd / U * 100))
         const falta = Math.max(0, U - l.usd)
-        const col = l.cumple200 ? '#16A34A' : pct >= 60 ? '#C47F17' : '#DC2626'
+        const col = l.cumple200 ? '#16A34A' : pct >= 60 ? '#3B82F6' : '#D946EF'
         const r = ritmo(f)
         const rg = getRango(f.rango)
         // Pieza clave: quien más aporta a la línea
