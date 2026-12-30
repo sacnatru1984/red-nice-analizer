@@ -582,6 +582,11 @@ function FsTarjeta({ rec, seleccionada, esRaiz, onSel, modoActividad }) {
     <div role="button" tabIndex={0} title={n.nombre}
       onClick={() => onSel(n)} onKeyDown={e => { if (e.key === 'Enter') onSel(n) }}
       style={{position:'absolute',left:rec.x,top:rec.y,width:FS_CW,height:FS_CH,boxSizing:'border-box',padding:'12px 8px 18px',borderRadius:18,background:fondo,border:borde,boxShadow:seleccionada?'0 0 0 4px rgba(59,130,246,.28), 0 0 26px rgba(59,130,246,.45)':(modoActividad && activo)?'0 0 16px rgba(22,163,74,.45)':'0 8px 20px -12px rgba(0,0,0,.55)',filter:(modoActividad && !activo)?'grayscale(1)':'none',opacity:(modoActividad && !activo)?0.65:1,transition:'background .2s, opacity .2s, filter .2s',display:'flex',flexDirection:'column',alignItems:'center',gap:6,textAlign:'center',userSelect:'none',WebkitUserSelect:'none',cursor:'pointer'}}>
+      <div title={`PP ${(n.pp || 0).toLocaleString()} · PG ${(n.pg || 0).toLocaleString()}`} style={{position:'absolute',top:6,right:6,display:'flex',flexDirection:'column',alignItems:'flex-end',gap:3,pointerEvents:'none'}}>
+        {[{k:'PP',v:n.pp||0,c:'#B7791F',bg:'rgba(245,184,66,.22)'},{k:'PG',v:n.pg||0,c:'#7C3AED',bg:'rgba(124,58,237,.18)'}].map(x => (
+          <span key={x.k} style={{fontSize:9.5,fontWeight:800,lineHeight:1,padding:'2px 5px',borderRadius:8,background:x.bg,color:x.v>0?x.c:'var(--win-muted)',opacity:x.v>0?1:.6,fontVariantNumeric:'tabular-nums',whiteSpace:'nowrap'}}>{x.k} {x.v>=10000?(x.v/1000).toFixed(1)+'k':x.v.toLocaleString()}</span>
+        ))}
+      </div>
       <div style={{position:'relative',width:FS_MED,height:FS_MED,borderRadius:'50%',background:r.bg,border:`2px solid ${r.color}`,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0,boxSizing:'border-box',boxShadow:`0 0 14px ${r.color}55`}}>
         {RANGO_IMG[r.id]
           ? <img src={RANGO_IMG[r.id]} alt={r.label} draggable={false} style={{width:FS_MED-8,height:FS_MED-8,objectFit:'contain'}}/>
