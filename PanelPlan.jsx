@@ -78,14 +78,14 @@ function LineasFuertes({ sel, afiliados, tc, umbralUSD, esUnoMismo, nombreCorto,
           <div key={f.ein} style={{ border: '1px solid var(--win-border)', borderRadius: 14, padding: '14px 16px', marginBottom: 10, background: 'var(--win-surface2)' }}>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
               <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--win-title)' }}>{bonito(f)} <span style={{ fontSize: 12, fontWeight: 700, color: rg.color }}>· {rg.label}</span></div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: col }}>{l.cumple200 ? '✅ Ya cuenta' : 'Faltan USD ' + Math.ceil(falta)}</div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--win-title)' }}>{l.cumple200 ? '✅ Ya cuenta' : 'Faltan USD ' + Math.ceil(falta)}</div>
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--win-muted)', margin: '3px 0 8px' }}>{r.e} {r.t} · {fmt(f.pp || 0)} pts propios · {fmt(f.pg || 0)} de su equipo</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
               <div style={{ flex: 1, height: 12, background: 'var(--win-border)', borderRadius: 7, overflow: 'hidden' }}>
                 <div style={{ width: pct + '%', height: '100%', background: col, borderRadius: 7 }}/>
               </div>
-              <span style={{ fontSize: 13, fontWeight: 800, color: col, whiteSpace: 'nowrap' }}>USD {Math.round(l.usd)} de {U}</span>
+              <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--win-title)', whiteSpace: 'nowrap' }}>USD {Math.round(l.usd)} de {U}</span>
             </div>
 
             {!l.cumple200 && clave && (
